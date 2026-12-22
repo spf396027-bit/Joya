@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>JOYA AI</title>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+  }
+}
+</script>
+
+<style>
+*{box-sizing:border-box}
+html,body{
+ margin:0;width:100%;height:100%;
+ overflow:hidden;background:#020914;
+ color:white;font-family:Arial
+}
+#avatar{
+ position:fixed;inset:0;width:100%;height:100%;
+ background:radial-gradient(ellipse at center,#12344d,#020914 75%);
+}
+#avatar canvas{display:block;width:100%;height:100%}
+#top{
+ position:fixed;top:0;left:0;width:100%;
+ padding:18px;text-align:center;
+ background:linear-gradient(#020914aa,transparent);
+ pointer-events:none
+}
+#top h2{
+ margin:0;color:#65edff;
+ text-shadow:0 0 15px #00dfff
+}
+#status{font-size:13px;color:#a5eaff;margin-top:7px}
+#controls{
+ position:fixed;bottom:0;left:0;width:100%;
+ padding:14px 8px calc(14px + env(safe-area-inset-bottom));
+ display:flex;justify-content:center;gap:9px;
+ background:linear-gradient(transparent,#020914ee)
+}
+button{
+ border:1px solid #36eaff;
+ background:#07364c;color:white;
+ padding:13px 17px;border-radius:30px;
+ font-size:14px
+}
+button:active{background:#087d9b}
+#chatPanel{
+ display:none;position:fixed;left:4%;width:92%;
+ bottom:85px;height:42%;background:#061a2bea;
+ border:1px solid #36eaff;border-radius:18px;
+ padding:12px
+}
+#chat{height:75%;overflow:auto;text-align:left}
+.msg{padding:9px;margin:7px 0;border-radius:10px;white-space:pre-wrap}
+.user{background:#123e58}
+.joya{background:#07516a}
+#msg{
+ width:70%;padding:12px;border-radius:12px;
+ background:#061725;color:white;border:1px solid #35dfff
+}
+.small{font-size:12px;color:#a5eaff}
+</style>
+</head>
+
+<body>
+<div id="avatar"></div>
+
+<div id="top">
+<h2>JOYA ❤️</h2>
+<div id="status">JOYA Online — तुम्हारी दोस्त</div>
+</div>
+
+<div id="chatPanel">
+<div id="chat"></div>
+<input id="msg" placeholder="JOYA से बात करो...">
+<button onclick="send()">SEND</button>
+</div>
+
+<div id="controls">
+<button onclick="startListening()">🎙️ बोलो</button>
+<button onclick="stopListening()">⏹️ बंद</button>
+<button onclick="speakLast()">🔊 सुनो</button>
+<button onclick="toggleChat()">💬 Chat</button>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+
+const area=document.getElementById("avatar");
+const status=document.getElementById("status");
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(35,1,0.1,1000);
+
+const renderer=new THREE.WebGLRenderer({
+ antialias:true,alpha:true
+});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+area.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x335577,2.5));
+
+const light=new THREE.DirectionalLight(0xffffff,3);
+light.position.set(2,5,5);
+scene.add(light);
+
+const blueLight=new THREE.PointLight(0x00cfff,2,20);
+blueLight.position.set(-3,2,3);
+scene.add(blueLight);
+
+let model=null;
+let mixer=null;
+
+function resize(){
+ const w=area.clientWidth;
+ const h=area.clientHeight;
+ camera.aspect=w/h;
+ camera.updateProjectionMatrix();
+ renderer.setSize(w,h);
+}
+window.addEventListener("resize",resize);
+resize();
+
+new GLTFLoader().load(
+ "./models/joya.glb",
+ gltf=>{
+  model=gltf.scene;
+  scene.add(model);
+
+  const box=new THREE.Box3().setFromObject(model);
+  const center=box.getCenter(new THREE.Vector3());
+  const size=box.getSize(new THREE.Vector3());
+
+  model.position.sub(center);
+
+  const maxSize=Math.max(size.x,size.y,size.z);
+  const distance=maxSize*2.25;
+
+  camera.position.set(0,maxSize*0.08,distance);
+  camera.lookAt(0,0,0);
+
+  if(gltf.animations.length){
+   mixer=new THREE.AnimationMixer(model);
+   gltf.animations.forEach(clip=>{
+    mixer.clipAction(clip).play();
+   });
+  }
+
+  status.textContent="JOYA 3D तैयार है ❤️";
+ },
+ undefined,
+ error=>{
+  status.textContent="3D Model लोड नहीं हुआ — Internet जाँचें";
+  console.error("JOYA MODEL ERROR:",error);
+ }
+);
+
+const clock=new THREE.Clock();
+
+function animate(){
+ requestAnimationFrame(animate);
+ const delta=clock.getDelta();
+
+ if(mixer)mixer.update(delta);
+
+ if(model){
+  model.rotation.y=Math.sin(Date.now()*0.0005)*0.06;
+ }
+ renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener("error",e=>{
+ console.error(e.message);
+});
+</script>
+
+<script>
+let lastReply="";
+let recognition=null;
+let listening=false;
+
+function addMessage(name,text,type){
+ const box=document.getElementById("chat");
+ const div=document.createElement("div");
+ div.className="msg "+type;
+ div.textContent=name+": "+text;
+ box.appendChild(div);
+ box.scrollTop=box.scrollHeight;
+}
+
+function toggleChat(){
+ const p=document.getElementById("chatPanel");
+ p.style.display=p.style.display==="block"?"none":"block";
+}
+
+function speakLast(){
+ if(!lastReply)return;
+ speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(lastReply);
+ u.lang="hi-IN";
+ u.rate=0.9;
+ speechSynthesis.speak(u);
+}
+
+async function send(){
+ const input=document.getElementById("msg");
+ const message=input.value.trim();
+ if(!message)return;
+
+ input.value="";
+ addMessage("Babu",message,"user");
+ document.getElementById("status").textContent="JOYA सोच रही है...";
+
+ try{
+  const response=await fetch("/api/chat",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({message})
+  });
+
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.reply||"Server Error");
+
+  lastReply=data.reply||"मुझे जवाब नहीं मिला।";
+  addMessage("JOYA",lastReply,"joya");
+  document.getElementById("status").textContent="JOYA Online ❤️";
+  speakLast();
+
+ }catch(e){
+  addMessage("JOYA","अभी कनेक्शन में समस्या है।","joya");
+  document.getElementById("status").textContent="Connection Error";
+ }
+}
+
+function startListening(){
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Speech){
+  alert("Speech Recognition उपलब्ध नहीं है");
+  return;
+ }
+ if(recognition)recognition.stop();
+
+ recognition=new Speech();
+ recognition.lang="hi-IN";
+ recognition.continuous=true;
+
+ recognition.onresult=e=>{
+  const result=e.results[e.results.length-1][0].transcript;
+  document.getElementById("msg").value=result;
+  send();
+ };
+
+ recognition.onend=()=>{
+  if(listening){
+   try{recognition.start()}catch(e){}
+  }
+ };
+
+ listening=true;
+ recognition.start();
+ document.getElementById("status").textContent="JOYA सुन रही है...";
+}
+
+function stopListening(){
+ listening=false;
+ if(recognition)recognition.stop();
+ document.getElementById("status").textContent="Voice बंद है";
+}
+
+document.getElementById("msg").addEventListener("keydown",e=>{
+ if(e.key==="Enter")send();
+});
+</script>
+</body>
+</html>

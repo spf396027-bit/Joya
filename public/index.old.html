@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JOYA AI</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at top,#123d58,#03101d 65%);color:#eafaff;font-family:Arial,sans-serif;text-align:center;min-height:100vh;padding:20px}
+h1{color:#53eaff;text-shadow:0 0 18px #00dfff}
+.globe{font-size:75px;margin:15px auto;filter:drop-shadow(0 0 20px #00dfff);animation:float 3s infinite ease-in-out}
+@keyframes float{50%{transform:translateY(-12px)}}
+.panel{max-width:650px;margin:20px auto;padding:20px;border:1px solid #20dfff;border-radius:25px;background:#071c2bd9;box-shadow:0 0 20px #007caa55}
+button{background:#07364c;color:white;border:1px solid #36eaff;border-radius:30px;padding:14px 22px;margin:7px;font-size:16px}
+button:active{background:#08718c}
+#chat{height:300px;overflow:auto;text-align:left;padding:12px;background:#041522;border-radius:15px}
+.msg{padding:12px;margin:10px 0;border-radius:12px;white-space:pre-wrap}
+.user{background:#123e58}
+.joya{background:#07516a}
+input{width:68%;padding:15px;border-radius:15px;background:#061725;color:white;border:1px solid #35dfff;font-size:16px}
+.send{padding:15px}
+.small{color:#91b7c9;font-size:13px}
+</style>
+</head>
+<body>
+<div class="globe">🌍</div>
+<h1>JOYA AI ❤️</h1>
+<p>नमस्ते Babu! मैं तुम्हारी Personal AI Assistant हूँ।</p>
+
+<div class="panel">
+<h2>✨ JOYA VOICE</h2>
+<button onclick="speakLast()">🔊 VOICE</button>
+<button onclick="startListening()">🎙️ START VOICE</button>
+<button onclick="stopListening()">⏹️ STOP VOICE</button>
+<p id="status" class="small">JOYA Online</p>
+</div>
+
+<div class="panel">
+<h2>💬 JOYA CHAT</h2>
+<div id="chat"></div>
+<br>
+<input id="msg" placeholder="यहाँ मैसेज लिखो..." />
+<button class="send" onclick="send()">SEND</button>
+</div>
+<p class="small">JOYA AI • PERSONAL ASSISTANT</p>
+
+<script>
+let lastReply="";
+let recognition=null;
+let listening=false;
+
+function addMessage(name,text,type){
+ const box=document.getElementById("chat");
+ const div=document.createElement("div");
+ div.className="msg "+type;
+ div.textContent=name+": "+text;
+ box.appendChild(div);
+ box.scrollTop=box.scrollHeight;
+}
+
+function speakLast(){
+ if(!lastReply)return;
+ speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(lastReply);
+ u.lang="hi-IN";
+ u.rate=0.9;
+ speechSynthesis.speak(u);
+}
+
+async function send(){
+ const input=document.getElementById("msg");
+ const message=input.value.trim();
+ if(!message)return;
+ input.value="";
+ addMessage("Babu",message,"user");
+ document.getElementById("status").textContent="JOYA सोच रही है...";
+ try{
+  const response=await fetch("/api/chat",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({message})
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.reply||"Server error");
+  lastReply=data.reply||"मुझे जवाब नहीं मिला।";
+  addMessage("JOYA",lastReply,"joya");
+  document.getElementById("status").textContent="JOYA Online ❤️";
+  speakLast();
+ }catch(e){
+  addMessage("JOYA","अभी कनेक्शन में समस्या है।","joya");
+  document.getElementById("status").textContent="Connection Error";
+ }
+}
+
+function startListening(){
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Speech){
+  document.getElementById("status").textContent="Voice Recognition उपलब्ध नहीं है";
+  return;
+ }
+ if(recognition)recognition.stop();
+ recognition=new Speech();
+ recognition.lang="hi-IN";
+ recognition.continuous=true;
+ recognition.interimResults=false;
+ listening=true;
+ recognition.onresult=e=>{
+  const text=e.results[e.results.length-1][0].transcript;
+  document.getElementById("msg").value=text;
+  send();
+ };
+ recognition.onend=()=>{
+  if(listening){
+   try{recognition.start()}catch(e){}
+  }
+ };
+ recognition.onerror=e=>{
+  document.getElementById("status").textContent="Mic: "+e.error;
+ };
+ recognition.start();
+ document.getElementById("status").textContent="JOYA सुन रही है...";
+}
+
+function stopListening(){
+ listening=false;
+ if(recognition)recognition.stop();
+ document.getElementById("status").textContent="Voice बंद है";
+}
+
+document.getElementById("msg").addEventListener("keydown",e=>{
+ if(e.key==="Enter")send();
+});
+</script>
+</body>
+</html>
